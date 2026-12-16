@@ -1,88 +1,153 @@
-# NavSim · AAF 与 PFO 离线双队仿真
+# NavSim
 
-[仿真器使用与地图加载](docs/Simulator.md) · [模型训练与 AAF 接入](docs/Training.md) · [NavSimAI 插件源码](NavSimAI/)
+NavSim is an offline 2v2 simulator for training and inspecting Barotrauma bot policies on two decks of the NavLab map. It runs [AdvancedAIFramework (AAF)](https://github.com/NotAlwaysTrue/AdvancedAIFramework) for team scheduling and [PathFindingOverhaul (PFO)](https://github.com/NotAlwaysTrue/PathFindingOverhaul) for pathfinding. A local C# process advances the simulation while Python runs the policy. Training requires no running game client or server.
 
-从 Git 克隆后，请先按[地图加载说明](docs/Simulator.md)准备 NavLab ZIP、游戏目录和安装了 NumPy 的 Python。在仓库根目录依次运行 `.\Run.ps1`、`python train.py` 和 `python publish.py`，即可生成回放、评测报告和分发包。生成的文件位于 `results/`，不随 Git 跟踪。训练完成后双击 [Start.cmd](Start.cmd) 进入实时控制界面。
+[Simulator and map guide (Chinese)](docs/Simulator.md) · [Training and deployment guide (Chinese)](docs/Training.md) · [NavSimAI plugin source](NavSimAI/)
 
-NavSimAI 是独立的游戏内导航与占点样例，附带一份屏蔽导航目标的模型。构建、安装及控制台命令见[部署说明](docs/Training.md#部署到游戏内的-aaf-样例)。本次仅提供源码和权重，插件未编译、未测试。下文的结果均来自离线仿真。
+**Scope.** NavSim models movement, interactions, visibility, and scoring with simplified rules. The separate NavSimAI example uses a trained policy for in-game navigation and zone control. It issues no attack commands. The plugin ships as source with a checkpoint and has not been compiled or tested in game. All results below come from the offline simulator.
 
-这份 demo 把 NavLab 的双层区域变成一个可以暂停、重置、批量训练的 2v2 环境。在本机运行 C# 仿真进程和 Python 策略即可，不启动 Barotrauma，也不修改游戏或模组。AAF 调度、PFO 路径求解使用上游代码。角色、通行判定、遮挡和对局规则由本项目近似实现。
+## Quick start
 
-## 先试两件事
+You need Windows, the .NET 8 SDK, Python with NumPy, a local Barotrauma installation, and the original `AAF-PFO-NavLab (2).zip` map archive. The map and game files are distributed separately. The reference run used Python 3.14.6 and NumPy 2.4.6 on CPU.
 
-- **观察遮挡**。直接打开 `results/NavSim.html`，无需安装依赖。第一个回放停在 5.50 秒。B2 正沿 466 号梯子上行，从 A1 看过去，B2 的 45 个格点中有 22 个可见。332 号甲板仍挡住了参考线。切换方向可以看到双方视角不同。细点线是剩余路径，白实线和红虚线分别表示参考线通畅和受阻。路径线为方便分辨做了小幅偏移。
-- **实时改派**。双击 `Start.cmd`，勾选“仅导航”，把 A1 改为“上右”，点击“按设置重开”。播放到约 2.5 秒暂停，选择门 414 并锁定，再继续播放。A1 会改经 465 和 466 号梯子。单步可以观察门的状态、角色的动作和累计寻路次数。“仅导航”保留占点和时限，停用 HP 扣减。点击门控按钮会推进一帧。门内有人时拒绝关门。切回“策略”后，该角色下一次轮到决策时恢复网络控制。
-
-实时界面用本地回环地址，只支持一个活动页面。浏览器按选定倍速请求步进，卡顿时会变慢。关闭界面后用 Ctrl+C 结束控制台。回放网页内嵌 4 局记录，不能直接改变已发生的结果。
-
-## 运行和复现
-
-Windows、.NET 8 SDK、Python 与 NumPy、Barotrauma 本地安装、原始 `AAF-PFO-NavLab (2).zip`。本次使用 Python 3.14.6、NumPy 2.4.6，CPU 训练。Start.ps1 优先选择本机已有的 Anaconda Python。首次构建需要下载固定版本的两个源代码压缩包并还原 NuGet 依赖，已有缓存时可复用。游戏 DLL、地图和上游源码不在分发包中。默认游戏目录为 `D:\SteamLibrary\steamapps\common\Barotrauma`，地图默认位于用户下载目录。
-
-在 NavSim 目录下用 PowerShell 运行
+Run these commands in PowerShell from the repository root. Adjust the first three variables for your installation.
 
 ```powershell
-# 本机用现有的模型做编译检查、C# 与 Python 回归测试
-.\Start.ps1 -Check
-# 启动交互界面
-.\Start.ps1
-# 换一台电脑时可以显式指定路径
-.\Start.ps1 -GameDir 'D:\Games\Barotrauma' -Map 'D:\Maps\AAF-PFO-NavLab (2).zip' -Python 'D:\env\python.exe'
+$game = 'D:\SteamLibrary\steamapps\common\Barotrauma'
+$map = Join-Path $HOME 'Downloads\AAF-PFO-NavLab (2).zip'
+$py = 'python'
+
+# Install NumPy if this interpreter does not have it.
+& $py -m pip install numpy
+
+# Build the simulator and run the C# checks.
+.\Run.ps1 -GameDir $game -Map $map
+
+# Train four policies, evaluate them on both sides, and record replays.
+& $py train.py --game $game --map $map --backend aaf --seed 11 --batch 32 --updates 100
+
+# Create the standalone report and distribution archive.
+& $py publish.py
+
+# Open the interactive simulator.
+.\Start.ps1 -GameDir $game -Map $map -Python $py
 ```
 
-用同一份 C# 构建进行训练。下面假定使用本机默认游戏和地图路径，其他位置可对 Python 脚本传 `--game` 与 `--map`。如果正在实时运行，重新编译前先关掉运行中的仿真控制台。
+The first build downloads pinned AAF and PFO source archives, checks their hashes, and restores NuGet packages. Later builds can reuse the cache. Pass the ZIP itself to the map loader. It expects the exact entry `AAF-PFO-NavLab/AAF-PFO-NavLab.sub` and uses specific entity IDs from that map. Another submarine requires a map adapter.
+
+A fresh clone excludes the generated `results/` directory. Training creates the two checkpoints the live viewer loads, `mask.npz` and `kd_full.npz`, plus the other models, logs, and replay data. Publishing creates `results/NavSim.html` and `results/NavSim.zip`. If you already have the distribution archive, you can open its HTML report directly in a browser without installing dependencies.
+
+## Explore the simulation
+
+The viewer and detailed guides are currently in Chinese. The viewer offers two ways to inspect a match.
+
+### Inspect partial visibility
+
+Open `results/NavSim.html` and select the first replay. In the reference run at 5.50 seconds, B2 is climbing ladder 466. From A1's viewpoint, 22 of B2's 45 sample points are visible, but deck 332 still blocks the reference line. Reverse the viewing direction to compare the two perspectives.
+
+A solid white line indicates a clear reference line. A dashed red line indicates an obstruction. Fine dotted lines show each pawn's remaining route, offset slightly for readability. The standalone report contains four recorded matches. Use the live viewer to change the outcome.
+
+### Reroute a pawn
+
+After training, run [Start.cmd](Start.cmd) with the default paths or use the explicit `Start.ps1` command above.
+
+1. Enable navigation-only mode, assign A1 to the upper-right destination, and restart with those settings. Navigation-only mode keeps the timer and zone scoring active while disabling HP loss.
+2. Pause at about 2.5 seconds, lock door 414, and resume. In the default scenario A1 detours via ladders 465 and 466.
+3. Step through the route to inspect door states, pawn actions, and cumulative PFO query counts. A door command advances one physics tick. The simulator refuses to close an occupied passage.
+4. Return A1 to policy control. The network takes over on A1's next decision.
+
+The live viewer serves one active page on the loopback interface. The browser requests each tick at the selected playback speed, so a slow browser can slow playback. Close the page and press Ctrl+C in the console to stop the process before rebuilding.
+
+## Repeat an experiment
+
+The following commands reuse the variables from the quick start. The default output directory is `results/`. Use `--out` for a separate run to preserve existing weights and logs.
 
 ```powershell
-$py = 'C:/ProgramData/anaconda3/python.exe'
-# 只重跑换边评测与回放，使用已有权重
-& $py train.py --eval-only
-& $py checks.py
-# 在独立目录训练，保留交付模型
-& $py train.py --backend aaf --seed 11 --batch 32 --updates 100 --out results/new
-& $py live.py --out results/new --open
-# 可选，跳过 AAF 调度的快速采样路径
-& $py train.py --backend fast --out results/fast
-# 用 results 根目录的日志和回放重新生成报告和压缩包
+# Rebuild and run the C# and Python checks with the default results.
+.\Start.ps1 -Check -GameDir $game -Map $map -Python $py
+
+# Re-evaluate saved policies and regenerate the replay data.
+& $py train.py --game $game --map $map --eval-only
+& $py checks.py --game $game --map $map
+
+# Train a separate run and inspect it interactively.
+& $py train.py --game $game --map $map --backend aaf --seed 23 --out results/run23
+& $py live.py --game $game --map $map --out results/run23 --open
+
+# Sample with the direct execution path.
+& $py train.py --game $game --map $map --backend fast --out results/fast
+
+# Publish from the top-level results directory.
 & $py publish.py
 ```
 
-仅需 C# 编译和内核测试时运行 `.\Run.ps1`。默认训练输出目录为 `results`，省略 `--out` 会重写该目录中的模型及实验数据。训练与实时模式需要 NumPy，缺少时可在所选环境中安装 `python -m pip install numpy`。脚本使用标准输入输出传输批量数据，无须游戏客户端或在线服务器参与训练。
+The `aaf` backend uses AAF group scheduling. The `fast` backend applies team orders directly with the same one-tick delay, PFO queries, movement, and scoring. Evaluation checks both paths against each other.
 
-## 仿真层的职责
+## How it works
 
-| 模块 | 实际运行内容 | 近似或限制 |
-| --- | --- | --- |
-| [World.cs](World.cs) | 每队一个 AAF Group，每个 Pawn 一个 IAgent 和 ISimulationAgent。AAF 采集、提交、失效与逐帧调用 | Python 在组决策前做推理，组策略把外部指令分给两个成员。未接管游戏 Character |
-| [Map.cs](Map.cs) | 从压缩包读取 .sub，按房间、路点、门、舱盖及梯子构造 QMap。每局维护独立 QuerySnapshot，由 PFO QueryKernel.Run 求路 | 仅适配该版 NavLab 的两层、8 个房间、6 扇门、4 个舱盖和 4 架梯子。按指定 ID 构造连续通行带，未调用游戏内自动烘焙 |
-| [Physics.cs](Physics.cs) | 沿路径节点移动，处理梯子交互、开门等待、封路重算与碰撞框检查 | 自定义运动控制器。只考虑二维矩形，不含骨骼、布娃娃、游泳、水流、惯性、角色互挡、物品和其他物理系统 |
-| [Program.cs](Program.cs) 与 [Live.cs](Live.cs) | 批量二进制协议和单步 JSON 协议共用同一物理时钟与结算 | 每局最长 24 秒。浏览器控制与训练采样相互独立 |
-| [train.py](train.py) 与 [network.py](network.py) | NumPy PPO、教师蒸馏、换边评测和两条执行路径核对 | 网络仅用于这个观测和动作空间，不能直接载入原游戏角色 |
+| Component | Responsibility |
+| --- | --- |
+| [World.cs](World.cs) | Creates one AAF group per team. Each simulated pawn implements `IAgent` and `ISimulationAgent`. Python supplies decisions and the group policy dispatches orders to members. |
+| [Map.cs](Map.cs) | Reads eight rooms, six doors, four hatches, and four ladders from NavLab. Builds a `QMap` from connected strips and gives each match a separate `QuerySnapshot` for PFO's `QueryKernel.Run`. |
+| [Physics.cs](Physics.cs) | Follows route nodes, waits for doors, handles ladders, checks rectangular bounds, and measures visibility. |
+| [Program.cs](Program.cs) and [Live.cs](Live.cs) | Share the same clock and scoring rules across the binary batch protocol and the single-tick JSON interface. |
+| [train.py](train.py) and [network.py](network.py) | Implement NumPy PPO, teacher–student distillation, side-swapped evaluation, and execution-path comparisons. |
 
-固定物理步长 1/16 秒，每 8 帧提交一轮团队决策。每队每轮更新一位在场成员，另一位延续旧指令。两人都活动时轮流更新。手动改派可覆盖多名成员的指令。每轮首帧采集，下一帧发布，仿真等待 AAF 任务完成以固定延迟。路径在目标变化或通道状态变化时重算，移动和通行检查逐帧执行。开门时间设为 0.3 秒并按物理帧取整。完全不通时保持等待，通道状态更改后恢复求路。
+### Timing and movement
 
-**几何假设**。游戏显示坐标向上为正。行走路点比脚底高 110，碰撞框宽 40，站立、低姿、爬梯高度依次为 170、100、146。用起点矩形高度的 76% 连到目标高度的 68% 作为游戏参考线，另向目标矩形 5 列 × 9 行的格心采样。格点占比仅作观测和调试，不作为随机命中率。关闭的通道和固定甲板遮挡。前景是额外添加的 4 块可从背后走过的实验遮挡物。梯子默认透明，可改用原始梯子矩形整体遮挡，未拆分横档。重合时遮挡编号按几何检查顺序返回，不表示最近距离。所有尺寸和比例均为本 demo 的设定，未用原版逐帧标定。
+Physics advances at 16 Hz. Every eight ticks, each team updates one active pawn while its teammate keeps the previous order. When both are active, they alternate. Manual overrides can update several pawns at once. AAF captures the plan on the first tick and publishes it on the next. The simulator waits for the scheduled work to finish to keep that delay fixed.
 
-双方使用相同的抽象对局规则。每人 10 HP，每 0.5 秒最多标记一名对手，双方同时结算。爬梯和等门时暂停标记。参考线清晰、对方在场且两路点间距不超过 960 时一次扣 1 HP，优先目标不可用时尝试另一人。独占当前区域每步积 1 分，中途切换一次区域。全队离场判负，同时离场平局，到时按占点分比较。双方奖励互为相反数，每点 HP 差 0.025、每人离场 0.18、每次独占 0.04、终局胜负 ±1。
+Pawns request a new route whenever their goal or a passage state changes. They check movement and passage bounds every tick. A door takes 0.3 seconds to open, rounded up to a physics tick. A pawn with no route waits for a passage change before trying again.
 
-## 训练结果
+### Geometry and visibility
 
-64 维输入，两个 48 单元 tanh 隐层，24 个动作和一个价值输出。动作由六个目标位置、两种姿态和两种优先目标组成。输入最后 9 维表示其余三位 Pawn 的导航目的地和有效标记。屏蔽组和学生将这 9 维清零。**所有组仍能读到全局角色位置、状态和门状态**，因此屏蔽目标并不等于受限视野。
+Coordinates use game display units with positive Y pointing up. A walking waypoint sits 110 units above the floor. Pawn rectangles are 40 units wide and 170, 100, or 146 units tall when standing, crouching, or climbing respectively.
 
-四个模型各训练 100 轮，每轮 32 局，交替换边。教师与学生分别训练，学生以自己的轨迹学习，叠加温度 1.5 的软标签损失。共 12,800 局，453,411 个有效决策步，906,822 次团队计划提交，498,474 次 PFO 查询。在这台机器上四次训练循环累计约 32 秒，未计编译、评测和回放导出。完整日志在 results 下。
+The reference line joins a point at 76% of the source rectangle's height to one at 68% of the target's height. A separate 5 × 9 grid estimates the visible fraction of the target for observation and debugging. The simulation checks the reference line independently when resolving tags.
 
-| 策略 | 胜 / 平 / 负 | 平均得分 |
-| --- | --- | ---: |
-| 未训练 | 48 / 12 / 196 | 21.09% |
-| 全程屏蔽其他导航目标 | 207 / 11 / 38 | 83.01% |
-| 可见其他导航目标 | 206 / 9 / 41 | 82.23% |
-| 特权模型在评测时屏蔽 | 201 / 12 / 43 | 80.86% |
-| 特权教师蒸馏学生 | 205 / 10 / 41 | 82.03% |
-| 普通教师蒸馏学生 | 200 / 14 / 42 | 80.86% |
+Fixed decks and closed passages block visibility. Four optional foreground panels let pawns walk behind them. Ladders are transparent by default. An optional mode treats each entire ladder rectangle as opaque. If several objects block a line, the viewer reports the first one in geometry-check order.
 
-每组 256 局，四种环境各 32 个固定开局，双方换边。胜 1、平 0.5、负 0。评测对手为两个未在训练出现的脚本变体。回放 4 另用两个网络对战。训练种子仅 11，四种环境的开局不同，不能用列间差来推断单个遮挡因素的效果。建议先用屏蔽组做联调。现有样本无法证明特权目标或蒸馏有稳定优势。
+These dimensions are simulation assumptions. The model omits skeletal motion, ragdolls, swimming, currents, inertia, pawn-to-pawn collisions, and item physics. Its movement and visibility have not been calibrated frame by frame against the game.
 
-**一致性检查**。快速路径仅绕过 AAF 调度，保留相同延迟、运动、PFO 和结算。16 局随机动作下的 561 个决策步逐步核对双方观测、命中、奖励和结果。6 组共 1,536 局再按 48 批核对全部输出观测、奖励、终局标记与结果的 SHA-256，全部一致。检查覆盖了本离线实现的两种执行方式，不代表已经验证与游戏内物理一致。
+### Match rules and rewards
 
-## 版本与文件
+A match lasts up to 24 seconds. Each pawn starts with 10 HP and can tag one opponent every 0.5 seconds. Both teams resolve tags simultaneously. A pawn cannot tag while climbing or waiting for a door. A valid tag requires a clear reference line and a waypoint distance of at most 960 units. It costs the opponent 1 HP. If the preferred opponent is unavailable, the simulator checks the other one.
 
-[AAF 3aac587](https://github.com/NotAlwaysTrue/AdvancedAIFramework/tree/3aac587f2f4615029debf31ca79742e6a89c6c08) 和 [PFO 269535a](https://github.com/NotAlwaysTrue/PathFindingOverhaul/tree/269535a28eadea5f49fe94dee3a3e280650cc16a) 由 Run.ps1 固定并校验归档。Barotrauma 引用程序集使用 1.15.38.1。替换上游版本后需重跑编译和一致性检查，直接调用 PFO 内部内核会受到上游 API 变化影响。测试用 NavLab ZIP 的 SHA-256 为 `4D5CF22454DF422CD678FCAB4CFCA14B8F2EBC09E73262DE8708A9E8BBBC0859`。
+Exclusive control of the active zone earns one point per decision step. The zone switches decks once per match. A team loses when both pawns leave play. Simultaneous elimination is a draw. At timeout, the higher zone score wins, with equal scores yielding a draw.
+
+Rewards are zero-sum. Each point of net HP change is worth 0.025, each elimination 0.18, each uncontested zone step 0.04, and a win or loss ±1.
+
+## Reference results
+
+The network takes 64 inputs, uses two 48-unit tanh layers, and outputs 24 action logits plus one value estimate. Each action combines six destinations, two postures, and two opponent preferences. The last nine inputs encode the other three pawns' navigation goals and validity flags. The masked policy and both students receive zeros in those fields. **Every policy still sees all pawn positions, pawn states, and passage states.**
+
+Each of the four models trained for 100 updates of 32 matches, alternating sides. Students collected their own trajectories and used teacher distributions at temperature 1.5. The run covered **12,800 matches**, 453,411 valid decision steps, 906,822 committed team plans, and 498,474 PFO queries. The four training loops took about 32 seconds on the reference machine, excluding compilation, evaluation, and replay export.
+
+| Policy | Wins / draws / losses | Mean score |
+| --- | ---: | ---: |
+| Untrained | 48 / 12 / 196 | 21.09% |
+| Other pawns' goals masked throughout | 207 / 11 / 38 | 83.01% |
+| Other pawns' goals visible throughout | 206 / 9 / 41 | 82.23% |
+| Privileged model with goals masked only at evaluation | 201 / 12 / 43 | 80.86% |
+| Student of the privileged teacher | 205 / 10 / 41 | 82.03% |
+| Student of the masked teacher | 200 / 14 / 42 | 80.86% |
+
+Each row covers 256 matches across four scenarios, with 32 fixed starts per scenario and both sides played. A win scores 1, a draw 0.5, and a loss 0. The opponents were two scripted variants held out from training. Replay 4 separately shows two networks playing each other.
+
+This run used a single training seed, 11. The scenarios used different starts, so differences between scenarios cannot isolate the effect of one obstruction. The masked policy is a useful integration baseline. The experiment does not establish a consistent benefit from privileged goals or distillation.
+
+### Execution consistency
+
+Across 16 random-action matches, both backends produced identical observations, tags, rewards, and outcomes for 561 paired decision steps. A further 1,536 evaluation matches in 48 batches produced matching SHA-256 hashes of the observations, rewards, terminal flags, and outcomes. These checks establish agreement between the two offline execution paths. In-game behavior remains unverified.
+
+## In-game example
+
+[NavSimAI](NavSimAI/) includes a [masked checkpoint](NavSimAI/Model/mask.npz) so the plugin can be built independently of the training output. It runs inference in C# and sends navigation goals to AAF's `CharacterAgent`. The example targets four bots in the supported NavLab area and uses the navigation service registered with AAF.
+
+See the [build, installation, and console instructions (Chinese)](docs/Training.md#%E9%83%A8%E7%BD%B2%E5%88%B0%E6%B8%B8%E6%88%8F%E5%86%85%E7%9A%84-aaf-%E6%A0%B7%E4%BE%8B). The plugin is a separate project. Building the offline simulator does not compile it.
+
+## Pinned dependencies
+
+[Run.ps1](Run.ps1) downloads and verifies [AAF 3aac587](https://github.com/NotAlwaysTrue/AdvancedAIFramework/tree/3aac587f2f4615029debf31ca79742e6a89c6c08) and [PFO 269535a](https://github.com/NotAlwaysTrue/PathFindingOverhaul/tree/269535a28eadea5f49fe94dee3a3e280650cc16a). The project uses Barotrauma reference assemblies 1.15.38.1. NavSim calls PFO's internal query kernel directly, so rerun the build and consistency checks after changing upstream revisions.
+
+The reference NavLab ZIP has SHA-256 digest `4D5CF22454DF422CD678FCAB4CFCA14B8F2EBC09E73262DE8708A9E8BBBC0859`.
