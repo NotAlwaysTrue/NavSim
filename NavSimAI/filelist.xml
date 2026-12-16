@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentPackage name="NavSimAI" modversion="0.1.0">
+  <Dependency identifier="pfo" names="PathFinding Overhaul" order="Above" isoptional="true" />
+  <Dependency identifier="aaf" names="AdvancedAIFramework" order="Above" />
+  <PluginInfo file="%ModDir%/PluginInfo.xml" />
+</ContentPackage>

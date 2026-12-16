@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NavSim · 双层甲板实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f4;color:#162933;font:14px/1.55 "Microsoft YaHei UI",system-ui,sans-serif;--a:#077c75;--b:#ac491f}
+main{width:min(1140px,96%);margin:24px auto 50px}header,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin:0 0 16px}h1{font-size:24px;line-height:1.25;margin:5px 0}h2{font-size:16px;margin:0}small,.sub{color:#566d7a;font-size:13px}
+.kicker{font:bold 12px Consolas,monospace;color:var(--a);letter-spacing:1.3px}button,select{color:inherit;font:inherit;border:1px solid #cfd9df;padding:6px 11px;background:#fff;border-radius:7px;cursor:pointer}button:hover,select:hover{border-color:#079588}button:disabled{opacity:.5;cursor:default}
+section{background:white;border-radius:12px;border:1px solid #d6dfe4;margin-bottom:14px;overflow:hidden}.pad{padding:15px 18px}
+#play{min-width:72px;color:white;background:#087970;border-color:#087970}input{accent-color:var(--a)}input[type=range]{flex:1;min-width:105px}
+.board{background:#102632;color:#d4e3ea;padding:14px 18px 10px}.board small{color:#bbcdd3}.board strong{font-size:15px}.push{margin-left:auto}
+#scene{display:block;width:100%;margin:7px auto 4px}.mono,td{font:14px Consolas,monospace;font-variant-numeric:tabular-nums}
+#clock{min-width:120px}.dual{display:grid;grid-template-columns:1.22fr 1fr;gap:14px}table{width:100%;border-collapse:collapse;text-align:right;margin-top:10px}td,th{padding:9px 3px;border-top:1px solid #eff2f4;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}td,th{font-family:inherit;font-size:13px}th{color:#63747f;font-weight:500}
+.hp{display:inline-block;width:50px;border-radius:4px;height:6px;background:#e7edf0;margin:0 5px;vertical-align:middle}.hp b{display:block;height:100%;border-radius:4px}.a{color:var(--a)}.b{color:var(--b)}.inspect{display:flex;gap:18px;align-items:center;margin-top:8px}
+#detail{flex:1}#dots{width:87px;flex-shrink:0}.em{font:bold 26px Consolas;color:var(--a)}.hint{margin-top:9px;color:#556d79;font-size:12px}.tag{padding:2px 8px;border-radius:6px;background:#e7f5f3;color:#0b776d;font-size:12px}
+#control select{font-size:13px;padding:5px}.split{width:1px;height:22px;background:#d6dfe4}
+#note{color:#b24525}#report td:last-child{font-weight:bold;color:var(--a)}.bar{display:inline-block;height:7px;width:86px;background:#e6efef;margin-right:6px;border-radius:5px;overflow:hidden}.bar i{display:block;background:#098e82;height:100%}
+[hidden]{display:none!important}@media(max-width:900px){.dual{grid-template-columns:1fr;gap:0}.pad{padding:12px}.board{padding:12px 8px}.scroll{overflow-x:auto}#scene{min-width:750px}#report table{min-width:660px}main{margin-top:12px}input[type=range]{order:5;flex-basis:100%}}
+</style>
+<main>
+<header><div><div class="kicker">NAVSIM &nbsp; / &nbsp; AAF + PFO &nbsp; / &nbsp; 02 × 02</div><h1>双层甲板实验室</h1><small id="intro"></small></div>
+<div class="line"><select id="case" aria-label="实验场景"><option>01　前景掩体</option><option>02　梯子遮挡</option><option>03　移除前景</option><option>04　动态封门 · 双网络</option></select><span class="tag" id="mode"></span></div></header>
+<section>
+<div class="board">
+<div class="line"><strong style="color:#60e6d3">A 队 <span id="aScore"></span></strong><small>占点分</small><strong style="color:#ffab75">B 队 <span id="bScore"></span></strong><div class="push" id="brief"></div></div>
+<div class="scroll"><svg id="scene" viewBox="0 0 1110 218" role="img" aria-label="上下层甲板、角色、梯子与遮挡物"></svg></div>
+<div class="line"><small>▰ 甲板　<span style="color:#dfad60">▧ 前景</span>　<span style="color:#ffd477">┃ 门关闭</span>　<span style="color:#f87b84">┃ 锁定</span>　<span style="color:#68e1ca">┆ 已开</span>　◇ 占领点</small><small class="push" id="count"></small></div></div>
+<div class="pad line"><button id="play">播放</button><button id="reset">归零</button><button id="prev">上一帧</button><button id="next">下一帧</button><input type="range" min="0" step="1" id="slider" value="0" aria-label="跳转到指定帧"><span class="mono" id="clock"></span><select id="rate" aria-label="速度"><option value=".25">¼ ×</option><option value=".5">½ ×</option><option value="1" selected>1 ×</option><option value="2">2 ×</option></select></div>
+</section>
+<section id="control" class="pad" hidden>
+<div class="line"><h2>改派角色</h2><span id="orders" class="line"></span><button id="release">全部交回策略</button></div>
+<div class="line" style="margin-top:11px"><select id="gate" aria-label="通道"></select><button data-gate="1">打开</button><button data-gate="0">关闭</button><button data-gate="-1">锁定</button><span class="split"></span><label><input id="rails" type="checkbox">梯子遮挡</label><label><input id="screens" type="checkbox" checked>前景掩体</label><label><input id="nav" type="checkbox">仅导航</label><button id="restart">按设置重开</button></div>
+<div class="hint">改派在下一次团队决策时提交。门控操作会推进一帧。改变场景需重开。<span id="note"></span></div>
+</section>
+<div class="dual">
+<section class="pad"><div class="line"><h2>角色与路径</h2><label><input type="checkbox" id="routes" checked>显示路径</label><small class="push">PFO 列为累计寻路请求</small></div>
+<table><thead><tr><th>角色</th><th>HP</th><th>当前动作</th><th>目的地</th><th>PFO</th></tr></thead><tbody id="pawns"></tbody></table><div class="hint" id="match"></div></section>
+<section class="pad"><div class="line"><h2>枪线与可见区域</h2><select id="pair" class="push" aria-label="检视方向"></select><button id="find">下处遮挡</button></div>
+<div class="inspect"><svg id="dots" viewBox="0 0 90 147" role="img" aria-label="目标可见格点"></svg><div id="detail"></div></div>
+<div class="hint">绿色格点可见。5 × 9 采样估算暴露面积，虚线表示参考线被挡。命中按固定参考点单独判定。</div></section>
+</div>
+<section class="pad scroll" id="report" hidden></section>
+<small>NavLab · 16 Hz 物理步进　/　2 Hz 团队决策　/　画面纵向略有放大。坐标为游戏显示单位，遮挡为二维近似。</small>
+</main>
+<script>
+const DATA=/*PAYLOAD*/null;
+const $=id=>document.getElementById(id), live=!!DATA.live
+const ids=['A1','A2','B1','B2'], goals=['下左','下中','下右','上左','上中','上右']
+const states={idle:'等待',walk:'移动',climb:'爬梯',gate:'等门',crouch:'低姿移动',arrived:'到达',out:'离场',blocked:'无路径'}
+const team=i=>i<2?'#60e6d3':'#ffab75', names=['未训练','屏蔽目标','特权目标','评测时屏蔽','特权教师蒸馏','普通教师蒸馏']
+const pct=v=>(v*100).toFixed(1)+'%', fmt=v=>v.toLocaleString('en-US')
+let game, f, idx=0, playing=false,busy=false, timer, last=0, pair=2
+const X=x=>555+x*.251, Y=y=>183-(y-512)*.32
+const rect=(b,c,e='')=>'<rect x="'+X(b.left)+'" y="'+Y(b.top)+'" width="'+b.width*.251+'" height="'+b.height*.32+'" fill="'+c+'" '+e+'/>'
+const line=(x,y,u,v,c,w=1,e='')=>'<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+c+'" stroke-width="'+w+'" '+e+'/>'
+const label=(x,y,t,c,size=11)=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" text-anchor="middle" stroke="#102632" stroke-width="2.2" paint-order="stroke" font-family="Consolas,monospace" font-weight="bold" font-size="'+size+'">'+t+'</text>'
+function paint(){
+ const m=game.map, r=f.rays.find(q=>q.i*10+q.j===pair)
+ let svg='<defs><pattern id="stripe" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" stroke="#dbad63" stroke-width="2"/></pattern></defs>'
+ svg+='<rect x="24" y="33" width="1062" height="151" rx="6" fill="#1a3544" stroke="#50717f"/>'
+ for(let x=55;x<1080;x+=50)svg+=line(x,34,x,183,'#234352')
+ for(let y of [512,768])svg+=line(24,Y(y),1086,Y(y),'#72919d',1.3)
+ for(let b of m.decks)svg+=rect(b,'#496370')
+ let zy=Y(512+f.zone*256)
+ svg+='<rect x="524" y="'+(zy-61)+'" width="62" height="61" fill="#e1ec9130" stroke="#cfdf80" stroke-dasharray="4 4"/>'+label(555,zy-65,'◇','#e7ef94',16)
+ for(let b of m.rails){
+   let x=X(b.center.x),c=game.rails?'#e09d86':'#708c98'
+   for(let dx of [-6,6])svg+=line(x+dx,51,x+dx,183,c,1.4)
+   for(let y=55;y<=182;y+=9)svg+=line(x-6,y,x+6,y,c)
+   if(game.rails)svg+=line(x,51,x,183,c,3)
+ }
+ m.gates.forEach((b,i)=>{
+   let s=f.gates[i],c=s==1?'#68e1ca':s<0?'#f87b84':s==2?'#d4fff6':'#ffd477'
+   svg+=rect(b,s==1?'none':c,'stroke="'+c+'" '+(s==1?'stroke-dasharray="3 4"':''))
+   svg+=label(X(b.center.x),i<6?24:202,b.id,c)
+ })
+ if($('routes').checked)f.actors.forEach((p,i)=>{
+  if(!p.route.length)return
+  const xy=q=>[X(q.x)+i*3-4,Y(q.y)+20+i*4].join(',')
+  svg+='<polyline points="'+[p,...p.route].map(xy).join(' ')+'" stroke="'+team(i)+'" stroke-dasharray="3 4" stroke-width="2" opacity=".83" fill="none"/>'
+ })
+ f.actors.forEach((p,i)=>{
+   if(!p.hp)return
+   let c=team(i),b=p.body,x=X(p.x),y=Y(b.top), near=f.actors.slice(0,i).filter(a=>a.hp>0&&Math.abs(a.x-p.x)<92&&Math.abs(a.y-p.y)<115).length
+   svg+=rect(b,c+'44','stroke="'+c+'" rx="2"')
+   svg+='<circle cx="'+x+'" cy="'+(y+6)+'" r="4" fill="'+c+'"/>'
+   let dx=[0,23,-23,46][near]
+   svg+=line(x,y,x+dx,y-7,c)+label(x+dx,y-9,ids[i],c,13)
+ })
+ if(game.screens)for(let b of m.screens)svg+=rect(b,'url(#stripe)','stroke="#dbad63"')
+ if(r){
+  let c=r.open?'#f3ffe8':'#fe8e97'
+  svg+=line(X(r.x),Y(r.y),X(r.u),Y(r.v),c,1.5,r.open?'':'stroke-dasharray="5 4"')
+  svg+='<circle cx="'+X(r.x)+'" cy="'+Y(r.y)+'" r="3.4" fill="'+c+'"/><circle cx="'+X(r.u)+'" cy="'+Y(r.v)+'" r="5" stroke="'+c+'" fill="none"/>'
+ }
+ $('scene').innerHTML=svg
+ $('aScore').textContent=f.score[0];$('bScore').textContent=f.score[1]
+ $('brief').textContent=f.end?['B 队获胜','平局','A 队获胜'][f.result+1]:'当前占领点 · '+(f.zone?'上':'下')+'层中央'
+ $('count').textContent=(live?'当前':'整局')+'　AAF '+game.plans+' 次提交　PFO '+game.queries+' 次查询'
+ $('clock').textContent=(f.t/2).toFixed(2)+' / '+(game.seconds||24).toFixed(1)+' s'
+ $('slider').value=idx
+ $('pawns').innerHTML=f.actors.map((p,i)=>'<tr><td><b class="'+(i<2?'a':'b')+'">'+ids[i]+'</b></td><td><span class="hp"><b style="width:'+p.hp*10+'%;background:var(--'+(i<2?'a':'b')+')"></b></span>'+p.hp+'</td><td>'+states[p.state]+(p.state=='climb'?' '+p.ladder:p.state=='arrived'&&p.low?' · 低姿':'')+'</td><td>'+(p.hp&&p.goal>=0?goals[p.goal]:'—')+'</td><td>'+p.queries+'</td></tr>').join('')
+ $('match').textContent=(game.nav?'仅导航，关闭 HP 结算。':'')+'A 队使用屏蔽目标的 PPO，B 队使用'+(game.opponent==='script'?'固定脚本':'蒸馏学生')+'。梯子'+(game.rails?'参与':'不参与')+'遮挡。'
+ let dots='<rect x="4" y="2" width="82" height="143" rx="5" fill="#edf2f4" stroke="#b9cbd3"/>'
+ for(let i=0;i<45;i++) dots+='<circle cx="'+(15+i%5*15)+'" cy="'+(134-Math.floor(i/5)*15)+'" r="5" fill="'+(r&&r.grid[i]==1?'#0b8e7e':'#bacbd2')+'"/>'
+ $('dots').innerHTML=dots
+ if(!r){$('detail').textContent='该方向有角色已离场。切换检视方向可查看其余角色。';return}
+ const stop=r.stop<0?'前景 '+(-r.stop):r.stop<400?'甲板 '+r.stop:r.stop>=464&&r.stop<=467?'梯子 '+r.stop:'通道 '+r.stop
+ $('detail').innerHTML='<div class="em">'+pct(r.visible)+'</div><div>可见 '+Math.round(45*r.visible)+' / 45　·　'+(r.open?'参考线通畅':stop+' 遮挡')+'</div><div class="sub">参考线高度 Y　'+r.y.toFixed(1)+' → '+r.v.toFixed(1)+'</div><div class="sub">'+(r.hit?'本帧命中':f.t%1?'物理帧，尚未结算':'本帧未命中')+'</div>'
+}
+
+function seek(i){idx=Math.max(0,Math.min(game.frames.length-1,i));f=game.frames[idx];paint()}
+function pick(v){pair=v;$('pair').value=String(v)}
+function find(){
+ for(let k=1;k<game.frames.length;k++){
+  let n=(idx+k)%game.frames.length
+  if(game.frames[n].t%1)continue
+  let r=game.frames[n].rays.find(q=>q.visible>.1&&q.visible<.95&&Math.abs(q.x-q.u)>120&&Math.abs(q.x-q.u)<960)
+  if(r){pick(r.i*10+r.j);seek(n);return}
+ }
+}
+function loadReplay(){
+ stop();game=DATA.replays[$('case').selectedIndex]
+ $('slider').max=game.frames.length-1;pick(2);seek(0)
+}
+async function request(extra={}){
+ if(busy)return
+ busy=true
+ try{
+  let body={rails:$('rails').checked,screens:$('screens').checked,nav:$('nav').checked,goals:ids.map(id=>+$('o'+id).value),...extra}
+  let ans=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!ans.ok)throw Error('连接失败')
+  let d=await ans.json()
+  if(d.map){
+   game={map:d.map,rails:body.rails,screens:body.screens,nav:body.nav}
+   $('gate').innerHTML=d.map.gates.map((b,i)=>'<option value="'+i+'">'+(i<6?'门 ':'舱盖 ')+b.id+'</option>').join('')
+   $('gate').value='2'
+  }
+  game.queries=d.queries;game.plans=d.plans;f=d.state
+  if(d.error||extra.reset||extra.gate!=null)$('note').textContent=d.error
+  paint()
+ }catch(err){stop();$('note').textContent='仿真连接中断，请检查本地进程。';console.error(err)}
+ finally{busy=false}
+}
+function stop(){playing=false;clearTimeout(timer);$('play').textContent='播放'}
+async function advance(){
+ if(f.end){stop();return}
+ if(live)await request()
+ else seek(idx+1)
+ if(f.end)stop()
+}
+async function loop(){
+ if(!playing)return
+ await advance()
+ if(!playing)return
+ last+=62.5/Number($('rate').value)
+ if(last<performance.now()-100)last=performance.now()
+ timer=setTimeout(loop,Math.max(0,last-performance.now()))
+}
+async function reset(){stop();if(live){while(busy)await new Promise(r=>setTimeout(r,10));await request({reset:true})}else seek(0)}
+$('play').onclick=async()=>{if(playing)return stop();if(!f)return;if(f.end)await reset();playing=true;$('play').textContent='暂停';last=performance.now();loop()}
+$('next').onclick=()=>{stop();advance()}
+$('prev').onclick=()=>{stop();seek(idx-1)}
+$('reset').onclick=reset;$('restart').onclick=reset
+$('slider').oninput=e=>{stop();seek(+e.target.value)}
+$('case').onchange=loadReplay
+$('routes').onchange=paint
+$('find').onclick=()=>{stop();find()}
+$('pair').innerHTML=ids.map((s,i)=>ids.map((t,j)=>(i<2)!=(j<2)?'<option value="'+(10*i+j)+'">'+s+' → '+t+'</option>':'').join('')).join('')
+$('pair').onchange=e=>{pair=+e.target.value;paint()}
+$('mode').textContent=live?'实时控制':'逐帧回放'
+$('intro').textContent=live?'本地 C# 仿真 · 支持暂停、改派与门控':'离线记录 · 切换对局，或跳到下一处局部遮挡'
+if(live){
+ for(let k of ['case','prev','slider','find'])$(k).hidden=true
+ $('control').hidden=false
+ $('orders').innerHTML=ids.map(id=>'<label>'+id+' <select id="o'+id+'"><option value="-1">策略</option>'+goals.concat(goals).map((g,i)=>'<option value="'+i+'">'+g+(i>=6?' · 低姿':'')+'</option>').join('')+'</select></label>').join('')
+ $('release').onclick=()=>ids.forEach(id=>$('o'+id).value=-1)
+ document.querySelectorAll('[data-gate]').forEach(b=>b.onclick=async()=>{stop();while(busy)await new Promise(r=>setTimeout(r,10));if(!f.end)request({gate:+$('gate').value,status:+b.dataset.gate})})
+ reset()
+}else{
+ loadReplay();find()
+ let a=DATA.report
+ $('report').hidden=false
+ $('report').innerHTML='<div class="line"><h2>换边评测</h2><small class="push">训练 '+fmt(a.totals.games)+' 局　·　两种执行模式核对 '+fmt(a.paired.games)+' 局</small></div>'+
+ '<table><thead><tr><th>策略</th><th>胜 / 平 / 负</th><th>前景</th><th>梯子遮挡</th><th>无前景</th><th>封门</th><th>平均得分</th></tr></thead><tbody>'+
+ Object.values(a.models).map((m,i)=>'<tr><td>'+names[i]+'</td><td>'+[m.wins,m.draws,m.losses].join(' / ')+'</td>'+m.cases.map(v=>'<td>'+pct(v)+'</td>').join('')+'<td><span class="bar"><i style="width:'+pct(m.score)+'"></i></span>'+pct(m.score)+'</td></tr>').join('')+
+ '</tbody></table><div class="hint">每行对固定脚本 256 局，胜 1、平 0.5、负 0。仅用训练种子 '+a.config.seed+'。各列使用不同开局，不能单独归因于遮挡。第 4 个回放展示两个网络对战，单独录制。</div>'
+}
+</script></html>

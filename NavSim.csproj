@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PlatformName>Windows</PlatformName>
+    <BuildTarget>Server</BuildTarget>
+    <DefineConstants>WINDOWS;SERVER</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GameDir Condition="'$(GameDir)' == ''">D:/SteamLibrary/steamapps/common/Barotrauma</GameDir>
+    <Aaf>$(Cache)/AdvancedAIFramework-3aac587f2f4615029debf31ca79742e6a89c6c08/CsProjectSource/SharedProject/SharedSource</Aaf>
+    <Pfo>$(Cache)/PathFindingOverhaul-269535a28eadea5f49fe94dee3a3e280650cc16a/CsProjectSource</Pfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" Version="1.15.38.1" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="1.15.38.1" />
+    <PackageReference Include="Clipper2" Version="2.0.0" />
+    <Reference Include="0Harmony" HintPath="$(GameDir)/0Harmony.dll" Private="false" />
+    <Reference Include="MonoMod.Utils" HintPath="$(GameDir)/MonoMod.Utils.dll" Private="false" />
+    <Reference Include="System.Collections.Immutable" HintPath="$(GameDir)/System.Collections.Immutable.dll" />
+    <Reference Include="System.Reflection.Metadata" HintPath="$(GameDir)/System.Reflection.Metadata.dll" />
+    <Compile Include="*.cs" />
+    <Compile Include="$(Aaf)/API/*.cs;$(Aaf)/Runtime/*.cs;$(Aaf)/Scheduling/*.cs;$(Aaf)/Navigation/Contracts.cs" />
+    <Compile Include="$(Aaf)/Compat/PFO/LiveQueries.cs;$(Aaf)/Compat/PFO/QueryService.cs;$(Aaf)/Compat/PFO/Detour.cs" />
+    <Compile Include="$(Pfo)/SharedProject/SharedSource/**/*.cs;$(Pfo)/ServerProject/ServerSource/**/*.cs" />
+  </ItemGroup>
+</Project>

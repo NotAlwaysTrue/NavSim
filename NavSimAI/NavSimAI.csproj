@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformName>Windows</PlatformName>
+    <BuildTarget Condition="'$(BuildTarget)' == ''">Server</BuildTarget>
+    <AssemblyName>NavSimAI$(BuildTarget)</AssemblyName>
+    <DefineConstants Condition="'$(BuildTarget)' == 'Server'">$(DefineConstants);WINDOWS;SERVER</DefineConstants>
+    <DefineConstants Condition="'$(BuildTarget)' == 'Client'">$(DefineConstants);WINDOWS;CLIENT</DefineConstants>
+    <ModelPath Condition="'$(ModelPath)' == ''">$(MSBuildProjectDirectory)/Model/mask.npz</ModelPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>bin/Windows/$(BuildTarget)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="$(ModelPath)" LogicalName="NavSimAI.policy.npz" />
+    <AssemblyMetadata Include="GameVersion" Value="1.15.38.1" />
+    <PackageReference Include="AdvancedAIFramework.ReferenceAssemblies" Version="[1.1.1]" PrivateAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" Version="[1.15.38.1]" PrivateAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[1.15.38.1]" PrivateAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" Version="9.0.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
